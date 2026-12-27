@@ -657,6 +657,9 @@ def _rune_unwrap(value: Any) -> Any:
             changed = False
             field_names = type(item).__pydantic_fields__.keys()
             for name in field_names:
+                if name not in item.__dict__:
+                    # Deleted with delattr: keep it absent rather than read it.
+                    continue
                 current = getattr(item, name)
                 unwrapped, field_changed = _unwrap_inner(current)
                 field_values[name] = unwrapped

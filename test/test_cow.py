@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from rune.runtime.base_data_class import BaseDataClass
 from rune.runtime.conditions import _rune_condition
 from rune.runtime.cow import _rune_cow, _rune_unwrap
-from rune.runtime.func_proxy import _rune_finalize_return
+from rune.runtime.func_proxy import _replaceable, _rune_finalize_return
 from rune.runtime.object_builder import ObjectBuilder
 from rune.runtime.utils import _rune_resolve_attr
 
@@ -44,6 +44,23 @@ class _ConditionalChild(BaseDataClass):
 
 class _ConditionalParent(BaseDataClass):
     children: list[_ConditionalChild]
+
+
+class _OptionalParent(BaseDataClass):
+    child: _Child | None = None
+    name: str | None = None
+
+
+class _OptionalHolder(BaseDataClass):
+    node: Any = None
+    name: str | None = None
+
+
+@_replaceable
+def _drop_child(source: _OptionalParent):
+    draft = _rune_cow(source)
+    del draft.child
+    return draft
 
 
 def test_rune_cow_model_and_list_are_isolated_on_write():
@@ -273,11 +290,6 @@ def test_cow_deleting_field_disconnects_saved_child_proxy():
     assert original.child.x == 1
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=pytest.RaisesExc(AttributeError, match="'Model' object has no attribute 'child'"),
-    reason='_rune_unwrap reads deleted optional fields by name',
-)
 def test_cow_unwrap_after_deleting_optional_field():
     class Model(BaseDataClass):
         child: _Child | None = None
@@ -332,3 +344,76 @@ def test_cow_empty_extend_does_not_detach_plain_list():
     draft.reverse()
     assert list(draft) == [3, 2, 1]
     assert original == [1, 2, 3]
+
+
+@pytest.mark.parametrize('field', ['child', 'name'])
+def test_rune_unwrap_keeps_field_deleted_from_cow_draft_absent(field):
+    source = _OptionalParent(child=_Child(x=1), name='a')
+    draft = _rune_cow(source)
+
+    delattr(draft, field)
+    result = _rune_unwrap(draft)
+
+    assert isinstance(result, _OptionalParent)
+    assert result is not source
+    assert not hasattr(result, field)
+    assert field not in result.model_dump()
+    kept = 'name' if field == 'child' else 'child'
+    assert getattr(result, kept) == getattr(source, kept)
+    assert source.child.x == 1
+    assert source.name == 'a'
+
+
+@pytest.mark.parametrize('field', ['child', 'name'])
+def test_rune_unwrap_keeps_field_deleted_from_plain_model_absent(field):
+    model = _OptionalParent(child=_Child(x=1), name='a')
+
+    delattr(model, field)
+    result = _rune_unwrap(model)
+
+    assert result is model
+    assert not hasattr(result, field)
+    assert field not in result.model_dump()
+
+
+def test_rune_unwrap_keeps_deletion_when_another_field_is_edited():
+    source = _OptionalParent(child=_Child(x=1), name='a')
+    draft = _rune_cow(source)
+
+    del draft.name
+    draft.child.x = 9
+    result = _rune_unwrap(draft)
+
+    assert result.child.x == 9
+    assert not hasattr(result, 'name')
+    assert result.model_dump() == {'child': {'x': 9}}
+    assert source.child.x == 1
+    assert source.name == 'a'
+
+
+def test_rune_unwrap_keeps_deletion_when_remaining_field_holds_cow_proxy():
+    original = _Child(x=1)
+    holder = _OptionalHolder(node=_rune_cow(original), name='a')
+
+    del holder.name
+    holder.node.x = 5
+    result = _rune_unwrap(holder)
+
+    # The proxy in the remaining field forces the deep-copy branch.
+    assert result is not holder
+    assert isinstance(result.node, _Child)
+    assert result.node.x == 5
+    assert not hasattr(result, 'name')
+    assert result.model_dump() == {'node': {'x': 5}}
+    assert original.x == 1
+
+
+def test_replaceable_function_returns_draft_with_deleted_field():
+    source = _OptionalParent(child=_Child(x=1), name='a')
+
+    result = _drop_child(source)
+
+    assert isinstance(result, _OptionalParent)
+    assert not hasattr(result, 'child')
+    assert result.model_dump() == {'name': 'a'}
+    assert source.child.x == 1
