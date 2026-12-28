@@ -28,7 +28,7 @@ from rune.runtime.conditions import ConditionViolationError
 from rune.runtime.func_proxy import scoped_replace
 from rune.runtime.metadata import KeyType, Reference, StrWithMeta
 from rune.runtime.native_registry import rune_deregister_native, rune_register_native
-from rune.runtime.utils import _rune_resolve_deep_attr, rune_sorted
+from rune.runtime.utils import _rune_resolve_deep_attr, _rune_str, rune_sorted
 
 ADJUST = 'runecontract.model.functions.Adjust'
 
@@ -132,6 +132,7 @@ def test_generated_enum_metadata_does_not_change_value_identity(member):
     assert first.value == member.value
     assert first == second == member
     assert {member: 'matched'}[first] == 'matched'
+    assert _rune_str(second) == _rune_str(member) == member.value
     assert str(first) == str(member)
     assert repr(first) == repr(member)
 
