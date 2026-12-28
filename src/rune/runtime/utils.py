@@ -194,8 +194,11 @@ def _rune_only_exists(parent: Any | None, all_attrs: Iterable[str], required: It
 
 
 def _rune_str(x: Any) -> str:
-    '''Returns a rune conform string representation'''
-    if isinstance(x, Enum):
+    '''Convert a Rune value to text, using the enum value even with metadata.'''
+    # metadata imports _rune_unwrap_proxy from this module.
+    from rune.runtime.metadata import _EnumWrapper
+
+    if isinstance(x, (Enum, _EnumWrapper)):
         x = x.value
     return str(x)
 
