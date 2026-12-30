@@ -655,8 +655,11 @@ def _rune_unwrap(value: Any) -> Any:
         if isinstance(item, BaseDataClass):
             field_values: dict[str, Any] = {}
             changed = False
-            field_names = type(item).__pydantic_fields__.keys()
-            for name in field_names:
+            for name, field in type(item).__pydantic_fields__.items():
+                if name not in item.__dict__ and not field.is_required():
+                    # Optional field deleted with delattr: keep it absent.
+                    # A deleted required field is still read and raises.
+                    continue
                 current = getattr(item, name)
                 unwrapped, field_changed = _unwrap_inner(current)
                 field_values[name] = unwrapped
