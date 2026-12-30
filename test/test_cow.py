@@ -63,6 +63,13 @@ def _drop_child(source: _OptionalParent):
     return draft
 
 
+@_replaceable
+def _drop_child_x(source: _OptionalParent):
+    draft = _rune_cow(source)
+    del draft.child.x
+    return draft
+
+
 def test_rune_cow_model_and_list_are_isolated_on_write():
     original = _Parent(child=_Child(x=1), ys=[1, 2])
     wrapped = _rune_cow(original)
@@ -417,3 +424,21 @@ def test_replaceable_function_returns_draft_with_deleted_field():
     assert not hasattr(result, 'child')
     assert result.model_dump() == {'name': 'a'}
     assert source.child.x == 1
+
+
+def test_rune_unwrap_raises_for_required_field_deleted_from_cow_draft():
+    source = _Child(x=1)
+    draft = _rune_cow(source)
+
+    del draft.x
+    with pytest.raises(AttributeError):
+        _rune_unwrap(draft)
+    assert source.x == 1
+
+
+def test_replaceable_function_raises_for_deleted_nested_required_field():
+    source = _OptionalParent(child=_Child(x=3), name='a')
+
+    with pytest.raises(AttributeError):
+        _drop_child_x(source)
+    assert source.child.x == 3
